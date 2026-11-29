@@ -331,18 +331,33 @@ jobs:
       - name: Apply custom app name
         if: github.event.inputs.app_name != 'Kodi'
         run: |
+          set -euo pipefail
           APP="${{ github.event.inputs.app_name }}"
           echo "🎨 Renaming app to: $APP"
-          find ~/kodi/tools/android/packaging -type f -name "*.xml" -o -name "*.gradle" | \
-            xargs sed -i "s|>Kodi<|>$APP<|g; s|\"Kodi\"|\"$APP\"|g" 2>/dev/null || true
-
+          find ~/kodi/tools/android/packaging -type f \( -name "*.xml*" -o -name "*.gradle*" \) -exec \
+            sed -i "s|>Kodi<|>$APP<|g; s|\"Kodi\"|\"$APP\"|g" {} +
+      
       - name: Apply custom package ID
         if: github.event.inputs.package_id != 'org.xbmc.kodi'
         run: |
+          set -euo pipefail
           PKG="${{ github.event.inputs.package_id }}"
           echo "📦 Setting package ID: $PKG"
-          find ~/kodi/tools/android/packaging -type f | \
-            xargs sed -i "s|org\.xbmc\.kodi|$PKG|g" 2>/dev/null || true
+
+          # 1. Replace literal org.xbmc.kodi across Android packaging and CMake scripts
+          grep -RIl "org\.xbmc\.kodi" ~/kodi/tools/android ~/kodi/cmake | while read -r f; do
+            sed -i "s|org\.xbmc\.kodi|$PKG|g" "$f"
+          done
+
+          # 2. Override Kodi 22's dynamic @APP_PACKAGE@ / APP_PACKAGE CMake variable
+          grep -RIl "APP_PACKAGE" ~/kodi/tools/android ~/kodi/cmake | while read -r f; do
+            sed -i "s|set(APP_PACKAGE \"[^\"]*\")|set(APP_PACKAGE \"$PKG\")|g" "$f"
+            sed -i "s|@APP_PACKAGE@|$PKG|g" "$f"
+          done
+
+          # 3. Verify package ID was actually applied before compiling
+          echo "🔍 Verifying package ID replacements:"
+          grep -RIn "$PKG" ~/kodi/tools/android/packaging/ | head -n 20
 
       - name: Apply custom icon
         run: |
