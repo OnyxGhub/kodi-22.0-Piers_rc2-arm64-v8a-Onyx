@@ -73,7 +73,7 @@ jobs:
 
       - name: Workflow revision marker
         run: |
-          echo "WORKFLOW_REV=2026-05-04-keystore-failsafe-v2"
+          echo "WORKFLOW_REV=2026-11-30-smbclient-enabled-v1"
 
       - name: Diagnostic preflight
         if: github.event.inputs.debug_mode == 'true'
@@ -321,6 +321,7 @@ jobs:
             \/\/ Copy bundled userdata config files to profile on first launch\\
             CUtil::CopyUserDataIfNeeded(\"special://masterprofile/\", \"advancedsettings.xml\");\\
             CUtil::CopyUserDataIfNeeded(\"special://masterprofile/\", \"sources.xml\");\\
+            CUtil::CopyUserDataIfNeeded(\"special://masterprofile/\", \"passwords.xml\");\\
             CUtil::CopyUserDataIfNeeded(\"special://masterprofile/\", \"guisettings.xml\");" "$PLATFORM_CPP"
             echo "✅ Patched PlatformAndroid.cpp with CopyUserDataIfNeeded calls"
           else
@@ -334,8 +335,8 @@ jobs:
           set -euo pipefail
           APP="${{ github.event.inputs.app_name }}"
           echo "🎨 Renaming app to: $APP"
-          find ~/kodi/tools/android/packaging -type f \( -name "*.xml*" -o -name "*.gradle*" \) -exec \
-            sed -i "s|>Kodi<|>$APP<|g; s|\"Kodi\"|\"$APP\"|g" {} +
+          sed -i "s|^APP_NAME .*|APP_NAME $APP|g" ~/kodi/version.txt
+          grep -n "^APP_NAME " ~/kodi/version.txt
       
       - name: Apply custom package ID
         if: github.event.inputs.package_id != 'org.xbmc.kodi'
@@ -525,6 +526,15 @@ jobs:
             echo "✅ sources.xml baked into userdata/"
           fi
 
+      - name: Bake in passwords.xml
+        run: |
+          SRC="${{ github.workspace }}/kodi-config/passwords.xml"
+          if [ -f "$SRC" ]; then
+            mkdir -p ~/kodi/userdata
+            cp "$SRC" ~/kodi/userdata/passwords.xml
+            echo "✅ passwords.xml baked into userdata/"
+          fi
+
       - name: Bake in guisettings.xml (unknown sources + any user overrides)
         run: |
           UNKNOWN="${{ github.event.inputs.unknown_sources }}"
@@ -580,7 +590,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/kodi-depends
-          key: kodi-depends-${{ steps.kodi.outputs.source_ref }}-${{ steps.source.outputs.depends_fingerprint }}-${{ steps.abi.outputs.value }}-v21
+          key: kodi-depends-${{ steps.kodi.outputs.source_ref }}-${{ steps.source.outputs.depends_fingerprint }}-${{ steps.abi.outputs.value }}-v22
 
       - name: Configure and build Kodi depends
         run: |
@@ -643,16 +653,13 @@ jobs:
               --with-ndk-api=24 \
               --with-tarballs="$TARBALLS" \
               --prefix="$DEPENDS_PREFIX" \
-              --disable-gplv3 \
               --enable-debug=no
 
             # Remove packages that are not needed for Android or fail to build with
-            # Android clang on GitHub-hosted runners. All confirmed non-issues for
-            # the Android APK — Kodi Android has its own SMB (libsmb2), no optical
-            # disc support, no system dbus, no CEC, no Wayland/X11, etc.
+            # Android clang on GitHub-hosted runners. Note: samba-gplv3 is kept enabled
+            # so built-in Windows network (SMB / libsmbclient) support is compiled in.
             #
             # Package list and reasons:
-            #  samba / samba-gplv3   — IDL type errors with NDK clang; libsmb2 used instead
             #  libcdio / libcdio-gplv3 — AM_LANGINFO_CODESET autoconf error; CD-ROM, N/A on Android
             #  libcec                — CEC (HDMI) only meaningful on Linux desktop / embedded
             #  lirc                  — Linux infrared; no Android support
@@ -670,7 +677,7 @@ jobs:
             #  wayland               — Wayland compositor; N/A on Android
             #  waylandpp             — Wayland C++ bindings; N/A on Android
             #  wayland-protocols     — Wayland protocols; N/A on Android
-            SKIP_PKGS="samba-gplv3 samba libcdio-gplv3 libcdio libcec lirc"
+            SKIP_PKGS="libcdio-gplv3 libcdio libcec lirc"
             SKIP_PKGS="$SKIP_PKGS libdvdcss libdvdread libdvdnav"
             SKIP_PKGS="$SKIP_PKGS dbus libuuid alsa-lib libdrm"
             SKIP_PKGS="$SKIP_PKGS libxkbcommon libinput libudev libevdev mtdev"
@@ -737,7 +744,6 @@ jobs:
               --with-ndk-api=24 \
               --with-tarballs="$TARBALLS" \
               --prefix="$DEPENDS_PREFIX" \
-              --disable-gplv3 \
               --enable-debug=no
             echo "✅ Makefile.include regenerated"
           fi
@@ -780,8 +786,7 @@ jobs:
           fi
 
           # ENABLE=OFF: explicitly disable features we skipped in depends.
-          # ENABLE=AUTO (default) would just skip gracefully if not found.
-          # OFF is correct here — we don't want cmake to even try to use them.
+          # ENABLE_SMBCLIENT=ON: require libsmbclient so Windows network (SMB) is enabled.
           KODI_CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Release"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_OPTICAL=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_MICROHTTPD=OFF"
@@ -793,7 +798,7 @@ jobs:
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_CEC=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_PULSEAUDIO=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_PIPEWIRE=OFF"
-          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_SMBCLIENT=OFF"
+          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_SMBCLIENT=ON"
           if [ "${{ github.event.inputs.package_id }}" != "org.xbmc.kodi" ]; then
             KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DAPP_PACKAGE=${{ github.event.inputs.package_id }}"
           fi
@@ -913,6 +918,7 @@ jobs:
 
           ADV_SRC="${{ github.workspace }}/kodi-config/advancedsettings.xml"
           SRC_SRC="${{ github.workspace }}/kodi-config/sources.xml"
+          PWD_SRC="${{ github.workspace }}/kodi-config/passwords.xml"
           GUI_SRC="${{ github.workspace }}/kodi-config/guisettings.xml"
           ADDONS_STAGED="$HOME/staged-addons"
 
@@ -923,6 +929,7 @@ jobs:
             mkdir -p "$SHARE_DIR/userdata"
             [ -f "$ADV_SRC" ] && cp "$ADV_SRC" "$SHARE_DIR/userdata/advancedsettings.xml" && echo "✅ Injected advancedsettings.xml into PREFIX share"
             [ -f "$SRC_SRC" ] && cp "$SRC_SRC" "$SHARE_DIR/userdata/sources.xml" && echo "✅ Injected sources.xml into PREFIX share"
+            [ -f "$PWD_SRC" ] && cp "$PWD_SRC" "$SHARE_DIR/userdata/passwords.xml" && echo "✅ Injected passwords.xml into PREFIX share"
             [ -f "$GUI_SRC" ] && cp "$GUI_SRC" "$SHARE_DIR/userdata/guisettings.xml" && echo "✅ Injected custom guisettings.xml into PREFIX share"
             if [ -d "$ADDONS_STAGED" ] && [ "$(ls -A "$ADDONS_STAGED" 2>/dev/null)" ]; then
               mkdir -p "$SHARE_DIR/addons"
@@ -971,6 +978,11 @@ jobs:
             if [ -f "$SRC_SRC" ]; then
               cp -f "$SRC_SRC" "$ASSETS_DIR/userdata/sources.xml"
               echo "✅ Injected sources.xml into packaging assets"
+              NEEDS_REPACK=true
+            fi
+            if [ -f "$PWD_SRC" ]; then
+              cp -f "$PWD_SRC" "$ASSETS_DIR/userdata/passwords.xml"
+              echo "✅ Injected passwords.xml into packaging assets"
               NEEDS_REPACK=true
             fi
             if [ -f "$GUI_SRC" ]; then
