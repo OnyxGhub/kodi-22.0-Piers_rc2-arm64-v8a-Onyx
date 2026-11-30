@@ -334,9 +334,11 @@ jobs:
         run: |
           set -euo pipefail
           APP="${{ github.event.inputs.app_name }}"
-          echo "🎨 Renaming app to: $APP"
-          sed -i "s|^APP_NAME .*|APP_NAME $APP|g" ~/kodi/version.txt
-          grep -n "^APP_NAME " ~/kodi/version.txt
+          echo "🎨 Setting Android launcher app name to: $APP"
+          find ~/kodi/tools/android/packaging -type f -name "strings.xml*" -exec \
+            sed -i "s|@APP_NAME@|$APP|g; s|>Kodi<|>$APP<|g" {} +
+          echo "🔍 Verifying strings.xml app_name:"
+          grep -RIn "app_name" ~/kodi/tools/android/packaging/ || true
       
       - name: Apply custom package ID
         if: github.event.inputs.package_id != 'org.xbmc.kodi'
