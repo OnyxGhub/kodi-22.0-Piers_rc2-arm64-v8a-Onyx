@@ -591,6 +591,7 @@ jobs:
         with:
           path: ~/kodi-depends
           key: kodi-depends-${{ steps.kodi.outputs.source_ref }}-${{ steps.source.outputs.depends_fingerprint }}-${{ steps.abi.outputs.value }}-v22
+          key: kodi-depends-${{ steps.kodi.outputs.source_ref }}-${{ steps.source.outputs.depends_fingerprint }}-${{ steps.abi.outputs.value }}-v21
 
       - name: Configure and build Kodi depends
         run: |
@@ -790,7 +791,7 @@ jobs:
           KODI_CMAKE_ARGS="-DCMAKE_BUILD_TYPE=Release"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_OPTICAL=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_MICROHTTPD=OFF"
-          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_UPNP=OFF"
+          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_UPNP=ON"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_DBUS=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_ALSA=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_UDEV=OFF"
@@ -798,7 +799,8 @@ jobs:
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_CEC=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_PULSEAUDIO=OFF"
           KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_PIPEWIRE=OFF"
-          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_SMBCLIENT=ON"
+          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_SMBCLIENT=OFF"
+          KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DENABLE_SMB2=ON"
           if [ "${{ github.event.inputs.package_id }}" != "org.xbmc.kodi" ]; then
             KODI_CMAKE_ARGS="$KODI_CMAKE_ARGS -DAPP_PACKAGE=${{ github.event.inputs.package_id }}"
           fi
