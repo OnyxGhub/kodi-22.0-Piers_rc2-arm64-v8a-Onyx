@@ -690,7 +690,7 @@ jobs:
             if [ -f target/gnutls/Makefile ]; then
               sed -i 's|--disable-doc|--disable-doc ac_cv_func_tzalloc=no gl_cv_func_tzalloc=no|g' target/gnutls/Makefile
             fi
-						
+
             for pkg in $SKIP_PKGS; do
               # Remove make rule block for this package
               sed -i "/^${pkg}:/,/^[^	]/{/^${pkg}:/d;/^	/d}" target/Makefile
